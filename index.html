@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>JPEG 1080x1920 Spec Checker</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; }
+    h1 { margin-bottom: 0; }
+    p.spec { color: #555; margin-top: 4px; }
+    .result { margin-top: 20px; padding: 10px; border-radius: 4px; }
+    .pass { background: #e4f7e4; border: 1px solid #58a758; }
+    .fail { background: #fde4e4; border: 1px solid #d9534f; }
+    .details { font-family: monospace; white-space: pre-wrap; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>JPEG Spec Checker</h1>
+  <p class="spec">
+    Format: <strong>JPEG (.jpg, .jpeg)</strong><br>
+    Required dimensions: <strong>1080 x 1920 px</strong><br>
+    Max file size: <strong>2 MB</strong><br>
+    Resolution / colour space / naming: <strong>not checked</strong>
+  </p>
+
+  <input type="file" id="fileInput" accept=".jpg,.jpeg,image/jpeg" />
+  <button id="checkBtn">Check file</button>
+
+  <div id="result" class="result" style="display:none;">
+    <strong id="summary"></strong>
+    <div class="details" id="details"></div>
+  </div>
+
+  <script>
+    const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+    const REQUIRED_WIDTH = 1080;
+    const REQUIRED_HEIGHT = 1920;
+    // Your spec says aspect ratio 16:9; dimensions 1080x1920 are 9:16 portrait.
+    // We'll show both: the actual ratio and the target ratio you specified.
+    const TARGET_RATIO = 16 / 9;
+
+    const fileInput = document.getElementById('fileInput');
+    const checkBtn = document.getElementById('checkBtn');
+    const resultDiv = document.getElementById('result');
+    const summary = document.getElementById('summary');
+    const details = document.getElementById('details');
+
+    function resetResult() {
+      resultDiv.style.display = 'none';
+      summary.textContent = '';
+      details.textContent = '';
+    }
+
+    function showResult(errors, infoLines) {
+      resultDiv.style.display = 'block';
+      if (errors.length === 0) {
+        resultDiv.className = 'result pass';
+        summary.textContent = 'PASS – File meets the JPEG spec.';
+      } else {
+        resultDiv.className = 'result fail';
+        summary.textContent = 'FAIL – File does not meet the JPEG spec.';
+      }
+
+      details.textContent =
+        infoLines.join('\n') +
+        (errors.length ? '\n\nIssues:\n- ' + errors.join('\n- ') : '\n\nNo issues found.');
+    }
+
+    checkBtn.addEventListener('click', () => {
+      resetResult();
+
+      if (!fileInput.files.length) {
+        alert('Please select a JPEG file first.');
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const errors = [];
+      const info = [];
+
+      const name = file.name || '';
+      const ext = name.split('.').pop().toLowerCase();
+
+      info.push(`File name: ${name}`);
+      info.push(`File size: ${(file.size / 1024).toFixed(1)} KB`);
+
+      // Size check
+      if (file.size > MAX_BYTES) {
+        errors.push(`File size exceeds limit: max ${(MAX_BYTES / 1024).toFixed(0)} KB (~2 MB).`);
+      }
+
+      // JPEG format check
+      const isJpeg = (ext === 'jpg' || ext === 'jpeg') || file.type === 'image/jpeg';
+      if (!isJpeg) {
+        errors.push('File must be a JPEG (.jpg or .jpeg).');
+        showResult(errors, info);
+        return;
+      }
+
+      info.push('Detected type: JPEG image');
+
+      // Dimension check via Image()
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const w = img.width;
+          const h = img.height;
+          info.push(`Dimensions: ${w} x ${h} px`);
+
+          if (w !== REQUIRED_WIDTH || h !== REQUIRED_HEIGHT) {
+            errors.push(`Dimensions must be exactly ${REQUIRED_WIDTH} x ${REQUIRED_HEIGHT} px.`);
+          }
+
+          const actualRatio = w / h; // width / height
+          info.push(`Aspect ratio (W/H): ${actualRatio.toFixed(3)} (target ~${TARGET_RATIO.toFixed(3)} = 16:9)`);
+
+          // Optional: warn if ratio is very far from 16:9
+          const ratioDiff = Math.abs(actualRatio - TARGET_RATIO);
+          if (ratioDiff > 0.2) {
+            errors.push('Aspect ratio is far from 16:9 – check orientation/dimensions.');
+          }
+
+          showResult(errors, info);
+        };
+        img.onerror = function () {
+          errors.push('Could not read image. Make sure it is a valid JPEG.');
+          showResult(errors, info);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  </script>
+</body>
+</html>
